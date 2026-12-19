@@ -1,0 +1,16 @@
+﻿Merhaba! Repoyu inceledim. Çok küçük bir repo:
+
+**Dosyalar**
+- `README.md` – sadece `# sss` yazıyor.
+- `.github/workflows/claude.yml` – "Local Qwen4 via Claude Code" adında bir GitHub Actions iş akışı. Bir issue veya PR yorumuna `@claude` yazılınca çalışıyor. Self-hosted bir runner üzerinde `ANTHROPIC_BASE_URL`'i yerel LM Studio'ya (`127.0.0.1:1234`) yönlendiriyor, Claude Code'u `--dangerously-skip-permissions` ile çalıştırıyor, değişiklikleri `claude/issue-<no>-<random>` dalına itiyor, PR açıp issue'ya yorum yazıyor.
+
+**Dosya değişikliği uygulamadım.** Mesajda değişiklik yapılacak bir şey tanımlanmamış (issue metni ya da istenen bir özellik yok), o yüzden `claude.yml`'in "Kod dosyalarında değişiklik oluşmadı" durumuyla aynı sonuç: hiçbir şey yapmadım.
+
+**İş akışında dikkati çeken noktalar** (isterseniz düzeltebilirim):
+1. `pull_request_review_comment` tetiklendiğinde `github.event.issue.number` boş kalır, ama iş akışı yine de PR açmayı deniyor. Bu durumda `gh pr create` hata verir.
+2. `claude` komutu hata verse bile betek devam ediyor. `$ErrorActionPreference = "Stop"` pipeline'daki bir hatayı yakalamayabilir.
+3. `claude_reply.txt` ve `final_comment.txt` `git add -A` ile commit'lenip PR'a giriyor.
+4. `fetch-depth: 1` ile checkout ediliyor. Bu, `main` dalına göre PR açarken sorun çıkarabilir.
+
+Hangilerini düzeltmemi isterseniz söyleyin, hemen uygulayayım.
+
