@@ -20,10 +20,13 @@ jobs:
           fetch-depth: 1
 
       - name: Run Claude Code on local llama-server
+        shell: powershell
         env:
           ANTHROPIC_BASE_URL: http://127.0.0.1:1234
           ANTHROPIC_AUTH_TOKEN: local
           CLAUDE_CODE_MAX_CONTEXT_TOKENS: "150000"
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+          CLAUDE_CODE_EFFORT_LEVEL: "low"
+          USER_PROMPT: ${{ github.event.comment.body }}
         run: |
-          claude -p "${{ github.event.comment.body }}"
+          claude -p --effort low $env:USER_PROMPT
