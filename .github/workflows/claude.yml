@@ -32,6 +32,7 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           USER_PROMPT: ${{ github.event.comment.body }}
         run: |
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
           $ErrorActionPreference = "Stop"
           $branch = "claude/issue-$env:ISSUE_NUMBER-$(Get-Random -Minimum 1000 -Maximum 9999)"
           $replyFile = Join-Path $env:RUNNER_TEMP "claude_reply.txt"
