@@ -28,11 +28,13 @@ jobs:
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
           CLAUDE_CODE_EFFORT_LEVEL: "low"
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           USER_PROMPT: ${{ github.event.comment.body }}
         run: |
           $ErrorActionPreference = "Stop"
           $branch = "claude/issue-$env:ISSUE_NUMBER-$(Get-Random -Minimum 1000 -Maximum 9999)"
+          $replyFile = Join-Path $env:RUNNER_TEMP "claude_reply.txt"
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -40,25 +42,44 @@ jobs:
 
           $prompt = "$env:USER_PROMPT`n`nRepodaki gerekli dosya değişikliklerini doğrudan uygula. Kısa bir özet yaz."
           $out = claude -p --effort low --dangerously-skip-permissions $prompt | Out-String
-          $out | Out-File -FilePath claude_reply.txt -Encoding utf8
+          $out | Out-File -FilePath $replyFile -Encoding utf8
 
-          git status --porcelain
           $changes = git status --porcelain
-          $prInfo = ""
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept        = "application/vnd.github+json"
+          }
+          $prInfo = "`n`nKod dosyalarında değişiklik oluşmadı."
 
           if ($changes) {
             git add -A
             git commit -m "claude: apply changes for issue #$env:ISSUE_NUMBER"
             git push -u origin $branch
-            $prUrl = gh pr create --base main --head $branch --title "Claude changes for #$env:ISSUE_NUMBER" --body-file claude_reply.txt
-            $prInfo = "`n`nPR açıldı: $prUrl"
-          } else {
-            $prInfo = "`n`nKod dosyalarında değişiklik oluşmadı."
+
+            $prBody = @{
+              title = "Claude changes for #$env:ISSUE_NUMBER"
+              head  = $branch
+              base  = "main"
+              body  = $out
+            } | ConvertTo-Json -Depth 5
+
+            $pr = Invoke-RestMethod -Method Post `
+              -Uri "https://api.github.com/repos/$env:REPO/pulls" `
+              -Headers $headers `
+              -ContentType "application/json; charset=utf-8" `
+              -Body ([System.Text.Encoding]::UTF8.GetBytes($prBody))
+
+            $prInfo = "`n`nPR açıldı: $($pr.html_url)"
           }
 
-          $commentBody = (Get-Content -Raw -Path claude_reply.txt) + $prInfo
-          $commentBody | Out-File -FilePath final_comment.txt -Encoding utf8
-
           if ($env:ISSUE_NUMBER) {
-            gh issue comment $env:ISSUE_NUMBER --body-file final_comment.txt
+            $commentBody = @{
+              body = ($out + $prInfo)
+            } | ConvertTo-Json -Depth 5
+
+            Invoke-RestMethod -Method Post `
+              -Uri "https://api.github.com/repos/$env:REPO/issues/$env:ISSUE_NUMBER/comments" `
+              -Headers $headers `
+              -ContentType "application/json; charset=utf-8" `
+              -Body ([System.Text.Encoding]::UTF8.GetBytes($commentBody))
           }
