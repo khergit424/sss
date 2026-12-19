@@ -19,7 +19,7 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Run Claude Code on local llama-server
+      - name: Run Claude Code, push branch, open PR, comment issue
         shell: powershell
         env:
           ANTHROPIC_BASE_URL: http://127.0.0.1:1234
@@ -27,6 +27,38 @@ jobs:
           CLAUDE_CODE_MAX_CONTEXT_TOKENS: "150000"
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
           CLAUDE_CODE_EFFORT_LEVEL: "low"
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
           USER_PROMPT: ${{ github.event.comment.body }}
         run: |
-          claude -p --effort low $env:USER_PROMPT
+          $ErrorActionPreference = "Stop"
+          $branch = "claude/issue-$env:ISSUE_NUMBER-$(Get-Random -Minimum 1000 -Maximum 9999)"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b $branch
+
+          $prompt = "$env:USER_PROMPT`n`nRepodaki gerekli dosya değişikliklerini doğrudan uygula. Kısa bir özet yaz."
+          $out = claude -p --effort low --dangerously-skip-permissions $prompt | Out-String
+          $out | Out-File -FilePath claude_reply.txt -Encoding utf8
+
+          git status --porcelain
+          $changes = git status --porcelain
+          $prInfo = ""
+
+          if ($changes) {
+            git add -A
+            git commit -m "claude: apply changes for issue #$env:ISSUE_NUMBER"
+            git push -u origin $branch
+            $prUrl = gh pr create --base main --head $branch --title "Claude changes for #$env:ISSUE_NUMBER" --body-file claude_reply.txt
+            $prInfo = "`n`nPR açıldı: $prUrl"
+          } else {
+            $prInfo = "`n`nKod dosyalarında değişiklik oluşmadı."
+          }
+
+          $commentBody = (Get-Content -Raw -Path claude_reply.txt) + $prInfo
+          $commentBody | Out-File -FilePath final_comment.txt -Encoding utf8
+
+          if ($env:ISSUE_NUMBER) {
+            gh issue comment $env:ISSUE_NUMBER --body-file final_comment.txt
+          }
